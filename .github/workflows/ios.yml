@@ -1,0 +1,36 @@
+# Builds the iPhone app on GitHub's Mac machines (no Mac needed on your side).
+# Run it from the repository's Actions tab ("Run workflow"), then download
+# "Dawaya-unsigned-ipa" from the finished run and install it with Sideloadly/AltStore.
+name: iPhone build
+
+on:
+  workflow_dispatch:
+
+jobs:
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Use the newest Xcode
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
+          xcodebuild -version
+
+      - name: Install Qt 6.12.1 (Mac tools + iPhone)
+        run: |
+          python3 -m pip install --break-system-packages py7zr || python3 -m pip install py7zr
+          REPO=https://download.qt.io/online/qtsdkrepository/mac_x64
+          python3 scripts/fetch_qt.py $REPO/desktop/qt6_6121/qt6_6121 qt.qt6.6121.clang_64 "$HOME/Qt/6.12.1/macos"
+          python3 scripts/fetch_qt.py $REPO/ios/qt6_6121/qt6_6121_device qt.qt6.6121.qtforios.device "$HOME/Qt/6.12.1/ios"
+          # The archives don't keep the "executable" flag.
+          chmod -R u+x "$HOME/Qt/6.12.1/macos/bin" "$HOME/Qt/6.12.1/macos/libexec" \
+                       "$HOME/Qt/6.12.1/ios/bin" "$HOME/Qt/6.12.1/ios/libexec" || true
+
+      - name: Build
+        run: sh scripts/build-ios.sh "$HOME/Qt/6.12.1"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Dawaya-unsigned-ipa
+          path: build/Dawaya-unsigned.ipa
