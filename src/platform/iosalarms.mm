@@ -1,7 +1,7 @@
 // iPhone alarms: local notifications through UNUserNotificationCenter.
 //
-// Written on Windows and NOT compiled or tried yet: it needs a Mac with Xcode
-// (or the cloud build in .github/workflows/ios.yml).
+// Builds with the cloud build in .github/workflows/ios.yml (or on a Mac with Xcode),
+// but has NOT been tried on a real iPhone yet.
 //
 // How it differs from Android:
 // - iOS keeps at most 64 pending notifications, so the app schedules the next 14 days

@@ -46,7 +46,13 @@ elseif(IOS)
     target_sources(MedReminder PRIVATE src/platform/iosalarms.mm)
     set_source_files_properties(src/platform/iosalarms.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
     target_link_libraries(MedReminder PRIVATE "-framework UserNotifications" "-framework UIKit")
+    # App icon (ios/Assets.xcassets) and the Arabic name under it (ios/Info.plist.in).
+    set(ios_assets "${CMAKE_CURRENT_SOURCE_DIR}/ios/Assets.xcassets")
+    target_sources(MedReminder PRIVATE "${ios_assets}")
+    set_source_files_properties("${ios_assets}" PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
     set_target_properties(MedReminder PROPERTIES
+        MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/ios/Info.plist.in"
+        XCODE_ATTRIBUTE_ASSETCATALOG_COMPILER_APPICON_NAME AppIcon
         MACOSX_BUNDLE TRUE
         MACOSX_BUNDLE_BUNDLE_NAME "دوايا"
         MACOSX_BUNDLE_GUI_IDENTIFIER "com.medreminder.app"
