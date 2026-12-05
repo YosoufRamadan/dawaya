@@ -25,6 +25,7 @@
 | `src/platform/` | المنبهات والمشاركة لكل نظام: `androidalarms.cpp` للأندرويد، و`iosalarms.mm` للآيفون، و`desktopalarms.cpp` للكمبيوتر (للتجربة بس) |
 | `qml/` | الشاشات |
 | `android/` | الـ Manifest، كود Java للمنبهات والمشاركة، والأيقونات |
+| `ios/` | أيقونة الآيفون واسم التطبيق تحتها (`Info.plist.in`) |
 | `.github/workflows/ios.yml` | بناء نسخة الآيفون على أجهزة Mac بتاعة GitHub |
 | `tests/` | اختبارات المنطق |
 
@@ -55,18 +56,19 @@ scripts\install-android.bat         # يسطّب build\Dawaya.apk على الم�
 ## الآيفون
 الآيفون مبيسطّبش ملفات APK. التطبيق بتاعه اسمه **IPA**، ومينفعش يتعمل غير على **Mac عليه Xcode**، وبيحتاج **Apple ID** عشان يتسطّب.
 
-الكود كله جاهز (`src/platform/iosalarms.mm`)، بس **لسه متبناش ولا اتجرب**. فيه 3 طرق:
+نسخة الآيفون **بتتبني على أجهزة Mac بتاعة GitHub** (`.github/workflows/ios.yml`)، بس **لسه متجربتش على آيفون حقيقي**. بتشتغل على **iOS 18 وأحدث**، يعني iPhone XS / XR وأحدث.
 
-1. **عندك Mac أو حد يعيرهولك:**
-   - سطّب Xcode وQt 6.12 لـ iOS.
-   - شغّل `sh scripts/build-ios.sh`.
-   - افتح `build/ios/MedReminder.xcodeproj` في Xcode، واختار الـ Apple ID بتاعك من Signing، ووصّل الآيفون ودوس Run.
-2. **من غير Mac، عن طريق GitHub:**
-   - ارفع المشروع على GitHub (ممكن يكون private).
-   - من تبويب **Actions** شغّل **iPhone build**.
-   - نزّل `Dawaya-unsigned.ipa` من آخر الـ run.
-   - سطّبه على الآيفون من الويندوز بـ **Sideloadly** أو **AltStore** بالـ Apple ID بتاعك.
-3. **TestFlight أو App Store:** محتاج حساب Apple Developer (99$ في السنة).
+**تسطيبها من الويندوز (من غير Mac):**
+1. على صفحة المشروع في GitHub ← تبويب **Actions** ← **iPhone build** ← **Run workflow**، واستنى حوالي 10 دقايق.
+2. افتح الـ run اللي خلص، ونزّل **Dawaya-unsigned-ipa** من تحت (ملف zip جواه `Dawaya-unsigned.ipa`).
+3. سطّب **Sideloadly** على الويندوز، ووصّل الآيفون بالكابل.
+4. اسحب ملف الـ IPA على Sideloadly، واكتب الـ Apple ID بتاعك، ودوس Start.
+5. على الآيفون: **الإعدادات ← عام ← VPN وإدارة الجهاز** ← اختار الـ Apple ID بتاعك ← **ثقة**.
+6. لو الآيفون iOS 16 أو أحدث: **الإعدادات ← الخصوصية والأمان ← وضع المطوّر** ← شغّله، والموبايل هيعمل ريستارت.
+
+**طرق تانية:**
+- **عندك Mac:** سطّب Xcode وQt 6.12 لـ iOS، وشغّل `sh scripts/build-ios.sh`، وافتح `build/ios/MedReminder.xcodeproj` في Xcode، واختار الـ Apple ID بتاعك من Signing، ووصّل الآيفون ودوس Run.
+- **TestFlight أو App Store:** محتاج حساب Apple Developer (99$ في السنة).
 
 **بالحساب المجاني**، التطبيق بيشتغل 7 أيام وبعدها لازم يتسطّب تاني. **بالحساب المدفوع** بيفضل سنة.
 
