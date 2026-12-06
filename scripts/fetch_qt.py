@@ -34,8 +34,10 @@ def main():
             for archive in archives:
                 path = os.path.join(tmp, archive)
                 urllib.request.urlretrieve(f"{base}/{package}/{version}{archive}", path)
+                # The ICU archive (Linux) holds bare .so files; Qt's tools look for them in lib/.
+                target = os.path.join(outdir, "lib") if archive.startswith("icu-") else outdir
                 with py7zr.SevenZipFile(path) as z:
-                    z.extractall(outdir)
+                    z.extractall(target)
                 print("unpacked", archive, flush=True)
         return
     sys.exit(f"package {package} not found in {base}/Updates.xml")

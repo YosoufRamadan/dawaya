@@ -7,9 +7,16 @@ name: Demo on emulators
 
 on:
   workflow_dispatch:
+    inputs:
+      platform:
+        description: Which phones to run
+        type: choice
+        options: [both, android, iphone]
+        default: both
 
 jobs:
   android:
+    if: inputs.platform != 'iphone'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -63,6 +70,7 @@ jobs:
           path: demo-output/android
 
   ios:
+    if: inputs.platform != 'android'
     runs-on: macos-latest
     timeout-minutes: 60
     env:
