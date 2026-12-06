@@ -37,9 +37,11 @@ Item {
                 }
                 // Quick switch between صباحي and مسائي.
                 ToolButton {
-                    text: Theme.dark ? "☀" : "☾"
-                    font.pixelSize: Theme.px(22)
-                    Material.foreground: Theme.muted
+                    contentItem: Glyph {
+                        name: Theme.dark ? "sun" : "moon"
+                        size: Theme.px(22)
+                        color: Theme.muted
+                    }
                     onClicked: Theme.setMode(Theme.dark ? 1 : 2)
                     Accessible.name: Theme.dark ? "الوضع الصباحي" : "الوضع المسائي"
                     ToolTip.visible: hovered

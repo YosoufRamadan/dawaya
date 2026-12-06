@@ -89,6 +89,7 @@ qt_add_qml_module(MedReminder
         qml/ShareDialog.qml
         qml/ImportPage.qml
         qml/ListAddedDialog.qml
+        qml/Glyph.qml
 )
 
 set_target_properties(MedReminder PROPERTIES

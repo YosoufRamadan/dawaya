@@ -65,24 +65,30 @@ for node in root.iter():
 EOF
 }
 
-# Start the app with the tour. Right after the emulator boots, Android sometimes closes an app
-# that is still starting (and reopens it without the tour), so check it's still the same process.
+# Start the app with the tour. In its first minutes a new emulator still changes system settings
+# (Google services, overlays); Android then rebuilds the app's screen, which makes Qt restart the
+# app without the tour. So check the app stays the same process for 40 seconds, else start again.
 start_tour() {
-    local attempt pid
-    for attempt in 1 2 3; do
+    local attempt pid t
+    for attempt in 1 2 3 4; do
         adb shell am force-stop $PKG
         adb shell am start -n $PKG/.MainActivity --es applicationArguments "--tour" > /dev/null
-        sleep 5
+        # Screenshots of the tour (30 seconds) while waiting.
+        ( for i in $(seq -w 1 11); do adb exec-out screencap -p > "$OUT/android-00-tour-$i.png"; sleep 3; done ) &
+        sleep 4
         pid=$(adb shell pidof $PKG | tr -d '\r')
-        sleep 5
-        [ -n "$pid" ] && [ "$(adb shell pidof $PKG | tr -d '\r')" = "$pid" ] && return 0
-        echo "the app closed while starting (try $attempt)"
+        for t in 1 2 3 4 5 6 7 8; do
+            sleep 5
+            [ -n "$pid" ] && [ "$(adb shell pidof $PKG | tr -d '\r')" = "$pid" ] || break
+            [ $t = 8 ] && return 0
+        done
+        echo "Android restarted the app while it was starting (try $attempt)"
     done
     return 1
 }
 
 until [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; do sleep 2; done
-sleep 30   # let the emulator finish its first-boot work
+sleep 120   # let the new emulator finish its first-boot work
 
 adb install -r -g "$APK" || { result "FAIL: install"; exit 1; }   # -g: notification permission
 adb shell dumpsys deviceidle whitelist +$PKG > /dev/null             # like "battery: no restrictions"
@@ -92,8 +98,7 @@ adb shell settings put global heads_up_notifications_enabled 1
 adb shell screenrecord --bit-rate 6000000 --time-limit 180 /sdcard/part1.mp4 &
 REC1=$!
 sleep 1
-start_tour || result "FAIL: the app kept closing while starting"
-for i in $(seq 1 10); do shot "tour-$i"; sleep 2; done
+start_tour || result "FAIL: Android kept restarting the app while it was starting"
 
 if wait_for_notification "ميعاد مضاد حيوي" 200; then
     result "PASS: the 5-minutes-before alarm rang (مضاد حيوي)"

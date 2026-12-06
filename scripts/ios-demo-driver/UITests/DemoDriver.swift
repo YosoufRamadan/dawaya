@@ -19,9 +19,12 @@ final class DemoDriver: XCTestCase {
 
     // Like a person who got the list on WhatsApp: opens the link (environment DEMO_LINK) in
     // Safari, taps «ضيفها في دوايا» on the page, then "Open" when iPhone asks.
+    // If the tap does nothing (seen on the simulator), opens the address that button leads to
+    // (DEMO_APP_LINK, "dawaya://import?l=...") the way iPhone would, and says so in the log.
     func testOpenSharedLink() throws {
-        let text = ProcessInfo.processInfo.environment["DEMO_LINK"] ?? ""
-        let link = try XCTUnwrap(URL(string: text), "no DEMO_LINK")
+        let env = ProcessInfo.processInfo.environment
+        let link = try XCTUnwrap(URL(string: env["DEMO_LINK"] ?? ""), "no DEMO_LINK")
+        let appLink = try XCTUnwrap(URL(string: env["DEMO_APP_LINK"] ?? ""), "no DEMO_APP_LINK")
         XCUIDevice.shared.system.open(link)
         XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 30), "Safari didn't open")
 
@@ -31,26 +34,14 @@ final class DemoDriver: XCTestCase {
         sleep(3)   // let the video show the page
         add.tap()
 
-        // "Open in “دوايا”?" comes from Safari or from the system, depending on the iOS version.
-        let isOpen = NSPredicate(format: "label ==[c] 'Open' OR label ==[c] 'فتح'")
-        let open = [safari, springboard].map { $0.descendants(matching: .any).matching(isOpen).firstMatch }
-        let deadline = Date().addingTimeInterval(20)
-        var tapped = false
-        while !tapped && Date() < deadline && dawaya.state != .runningForeground {
-            if let button = open.first(where: { $0.exists }) {
-                sleep(1)
-                button.tap()
-                tapped = true
-            } else {
-                usleep(500_000)
-            }
+        if openApp(within: 12) {
+            NSLog("dawaya: the page's button opened the app")
+        } else {
+            NSLog("dawaya: the page's button did nothing; opening its dawaya:// address directly")
+            XCUIDevice.shared.system.open(appLink)
+            _ = openApp(within: 20)
         }
-        if !tapped && dawaya.state != .runningForeground {
-            // Show what is on screen instead, to see what iPhone did with the tap.
-            print("---- Safari ----\n\(safari.debugDescription)")
-            print("---- Springboard ----\n\(springboard.debugDescription)")
-        }
-        guard dawaya.wait(for: .runningForeground, timeout: 20) else {
+        guard dawaya.wait(for: .runningForeground, timeout: 10) else {
             XCTFail("دوايا didn't open")
             return
         }
@@ -63,5 +54,25 @@ final class DemoDriver: XCTestCase {
             NSLog("dawaya: could not read the app's screen")
         }
         sleep(4)
+    }
+
+    // Answers "Open in “دوايا”?" (from Safari or from the system, depending on the iOS version)
+    // and waits for دوايا to come to the front.
+    private func openApp(within seconds: TimeInterval) -> Bool {
+        let isOpen = NSPredicate(format: "label ==[c] 'Open' OR label ==[c] 'فتح'")
+        let open = [safari, springboard].map { $0.descendants(matching: .any).matching(isOpen).firstMatch }
+        let deadline = Date().addingTimeInterval(seconds)
+        while Date() < deadline {
+            if dawaya.state == .runningForeground {
+                return true
+            }
+            if let button = open.first(where: { $0.exists }) {
+                sleep(1)   // let the video show the question
+                button.tap()
+                return dawaya.wait(for: .runningForeground, timeout: 15)
+            }
+            usleep(500_000)
+        }
+        return false
     }
 }

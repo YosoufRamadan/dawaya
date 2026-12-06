@@ -44,11 +44,20 @@ Rectangle {
             }
         }
 
-        Label {
+        Row {
             visible: row.ok
-            text: "✓ تمام"
-            color: Theme.pharmacy
-            font.weight: Font.Bold
+            spacing: 4
+            Glyph {
+                anchors.verticalCenter: parent.verticalCenter
+                name: "check"
+                size: Theme.px(18)
+                color: Theme.pharmacy
+            }
+            Label {
+                text: "تمام"
+                color: Theme.pharmacy
+                font.weight: Font.Bold
+            }
         }
         Button {
             visible: !row.ok

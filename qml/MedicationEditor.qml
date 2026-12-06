@@ -178,11 +178,13 @@ Page {
                                 color: Theme.pharmacy
                             }
                             ToolButton {
-                                text: "✕"
-                                font.pixelSize: Theme.textSmall
+                                contentItem: Glyph {
+                                    name: "close"
+                                    size: Theme.px(14)
+                                    color: Theme.pharmacy
+                                }
                                 implicitWidth: Theme.px(36)
                                 implicitHeight: Theme.px(36)
-                                Material.foreground: Theme.pharmacy
                                 onClicked: editor.removeTime(chip.modelData)
                                 Accessible.name: "شيل الميعاد"
                             }

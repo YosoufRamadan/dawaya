@@ -41,7 +41,9 @@ QtObject {
     readonly property color upcoming: dark ? "#C9D3DB" : "#2B3A4A"
     readonly property color upcomingSoft: dark ? "#243340" : "#E3E8EE"
 
-    readonly property string fontFamily: Qt.platform.os === "windows" ? "Segoe UI" : ""
+    // Phones keep their system font. (An empty name here made Qt pick any font that had the
+    // glyph: emoji in place of digits on iPhone, a slanted serif for digits on Android.)
+    readonly property string fontFamily: Qt.platform.os === "windows" ? "Segoe UI" : Qt.application.font.family
 
     readonly property int textSmall: px(14)
     readonly property int textBody: px(17)

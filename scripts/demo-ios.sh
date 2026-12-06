@@ -72,7 +72,8 @@ LOG="$OUT/ios-alarms-log.txt"
 START_TIME=$(date '+%Y-%m-%d %H:%M:%S')
 read_log() {
     xcrun simctl spawn "$UDID" log show --style compact --start "$START_TIME" \
-        --predicate 'eventMessage CONTAINS "dawaya:"' > "$LOG.new" 2> /dev/null && mv "$LOG.new" "$LOG"
+        --predicate 'eventMessage CONTAINS "dawaya:" AND NOT process IN {"log", "testmanagerd"}' \
+        > "$LOG.new" 2> /dev/null && mv "$LOG.new" "$LOG"
 }
 wait_for_alarm() {   # $1 text, $2 seconds
     local end=$(( $(date +%s) + $2 ))
@@ -111,14 +112,19 @@ wait $REC
 xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$OUT/ios-video-2-shared-link.mp4" > /dev/null 2>&1 &
 REC=$!
 sleep 2
-LINK="https://yosouframadan.github.io/dawaya/#$(python3 "$HERE/demo_list_code.py")"
-drive testOpenSharedLink "TEST_RUNNER_DEMO_LINK=$LINK" &
+CODE=$(python3 "$HERE/demo_list_code.py")
+drive testOpenSharedLink "TEST_RUNNER_DEMO_LINK=https://yosouframadan.github.io/dawaya/#$CODE" \
+                         "TEST_RUNNER_DEMO_APP_LINK=dawaya://import?l=$CODE" &
 DRIVE=$!
 ( for i in $(seq -w 1 25); do shot "04-link-step-$i" > /dev/null; sleep 4; done ) &
 SHOTS=$!
 wait_for_alarm "the link page shows the list" 120 && shot "04a-link-page-in-safari"
-if wait_for_alarm "the link opened the app" 60; then
-    result "PASS: the link in Safari opened دوايا"
+if wait_for_alarm "the link opened the app" 90; then
+    if grep -q "button opened the app" "$LOG"; then
+        result "PASS: «ضيفها في دوايا» on the link page in Safari opened دوايا"
+    else
+        result "NOTE: on the simulator, «ضيفها في دوايا» in Safari did nothing; its dawaya:// address opened دوايا"
+    fi
     wait_for_alarm "list was added\|read the app" 25
     sleep 1
     shot "04b-link-opened-list-added"
@@ -131,7 +137,9 @@ kill $SHOTS 2> /dev/null
 kill -INT $REC
 wait $REC
 
-# Part 2: the "after" alarm, 10 minutes after the first one.
+# Part 2: the "after" alarm, 10 minutes after the first one. دوايا must be in front: it writes
+# "dawaya: showing ..." only for alarms that show while it is open.
+xcrun simctl launch "$UDID" "$BUNDLE" > /dev/null
 sleep $(( FIRST + 570 - $(date +%s) > 0 ? FIRST + 570 - $(date +%s) : 0 ))
 xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$OUT/ios-video-3-after-alarm.mp4" > /dev/null 2>&1 &
 REC=$!
