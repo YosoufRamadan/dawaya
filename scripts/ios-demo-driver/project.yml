@@ -1,0 +1,41 @@
+# A small iPhone UI test used only by scripts/demo-ios.sh: it presses the buttons the system
+# shows (a shell script can't). Not part of the app. Make the Xcode project with:
+#   brew install xcodegen && xcodegen generate
+name: DemoDriver
+options:
+  deploymentTarget:
+    iOS: "18.0"
+settings:
+  base:
+    CODE_SIGN_IDENTITY: "-"
+    CODE_SIGN_STYLE: Manual
+    GENERATE_INFOPLIST_FILE: "YES"
+    SWIFT_VERSION: "5.0"
+    TARGETED_DEVICE_FAMILY: "1"
+targets:
+  DemoDriverHost:
+    type: application
+    platform: iOS
+    sources: [Host]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.medreminder.demodriver
+        INFOPLIST_KEY_UILaunchScreen_Generation: "YES"
+  DemoDriverUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: DemoDriverHost
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.medreminder.demodriver.uitests
+schemes:
+  DemoDriver:
+    build:
+      targets:
+        DemoDriverHost: all
+        DemoDriverUITests: [test]
+    test:
+      targets:
+        - DemoDriverUITests

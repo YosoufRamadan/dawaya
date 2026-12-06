@@ -1,3 +1,4 @@
 build/
 *.user
 .qtcreator/
+scripts/ios-demo-driver/*.xcodeproj/

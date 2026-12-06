@@ -2,18 +2,21 @@
 # Records دوايا running on the iPhone simulator (used by .github/workflows/demo.yml):
 #   1. the app shows its screens by itself ("--tour"),
 #   2. the real "5 minutes before" alarm shows for two medicines,
-#   3. 45 seconds later مضاد حيوي is marked taken from today's list ("--take-in-app";
-#      a script can't press buttons on iPhone notifications),
-#   3b. a shared list's link opens the app, which adds the list by itself,
+#   3. 45 seconds later مضاد حيوي is marked taken from today's list ("--take-in-app"),
+#   3b. a shared list's link, opened in Safari, opens the app, which adds the list by itself,
 #   4. 10 minutes later the "after" alarm must show only for فيتامين سي.
-# Saves screenshots, two videos, and results.txt (PASS/FAIL per check) in <output dir>.
+# Saves screenshots, three videos, and results.txt (PASS/FAIL per check) in <output dir>.
+# Buttons the system shows ("Allow" notifications, "Open in دوايا?") are pressed by a small
+# UI test in scripts/ios-demo-driver (needs Homebrew for xcodegen).
 #
 # Usage: scripts/demo-ios.sh <MedReminder.app built for the simulator> <output dir>
 set -u
 APP=$1
-OUT=$2
+OUT=$(mkdir -p "$2" && cd "$2" && pwd)
+HERE=$(cd "$(dirname "$0")" && pwd)
 BUNDLE=com.medreminder.app
-mkdir -p "$OUT"
+DRIVER=$HERE/ios-demo-driver
+DRIVER_BUILD=$(mktemp -d)
 
 result() { echo "$1" | tee -a "$OUT/results.txt"; }
 
@@ -41,12 +44,25 @@ xcrun simctl boot "$UDID"
 xcrun simctl bootstatus "$UDID" -b > /dev/null
 xcrun simctl install "$UDID" "$APP" || { result "FAIL: install"; exit 1; }
 
-# Answer "Allow" to the notification question ahead of time.
-if brew tap wix/brew > /dev/null 2>&1 && brew install applesimutils > /dev/null 2>&1 &&
-   applesimutils --byId "$UDID" --bundle "$BUNDLE" --setPermissions notifications=YES; then
+DRIVER_ARGS=(-project "$DRIVER/DemoDriver.xcodeproj" -scheme DemoDriver
+              -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath "$DRIVER_BUILD")
+build_driver() {
+    brew install xcodegen > /dev/null 2>&1 &&
+    (cd "$DRIVER" && xcodegen generate --quiet) &&
+    xcodebuild build-for-testing "${DRIVER_ARGS[@]}" > "$OUT/driver-build.log" 2>&1
+}
+drive() {   # $1: test to run; then NAME=value pairs for its environment
+    local test=$1
+    shift
+    env "$@" xcodebuild test-without-building "${DRIVER_ARGS[@]}" \
+        -only-testing:"DemoDriverUITests/DemoDriver/$test" >> "$OUT/driver.log" 2>&1
+}
+
+# Open the app once and answer "Allow" to the notification question.
+if build_driver && drive testAllowNotifications; then
     echo "notifications allowed"
 else
-    result "NOTE: could not allow notifications ahead of time; the system question may cover the app"
+    result "NOTE: could not answer the notification question; it may cover the app (see driver*.log)"
 fi
 
 shot() { xcrun simctl io "$UDID" screenshot "$OUT/ios-$1.png" > /dev/null 2>&1; echo "screenshot: $1"; }
@@ -86,13 +102,24 @@ sleep 3
 kill -INT $REC
 wait $REC
 
-# Part 1b: a shared list's link opens the app, which adds the list by itself.
+# Part 1b: a shared list's link, opened in Safari, opens the app, which adds the list by itself.
 xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$OUT/ios-video-2-shared-link.mp4" > /dev/null 2>&1 &
 REC=$!
 sleep 2
-xcrun simctl openurl "$UDID" "dawaya://import?l=$(python3 "$(dirname "$0")/demo_list_code.py")"
-sleep 6
-shot "04b-link-opened-list-added"
+LINK="https://yosouframadan.github.io/dawaya/#$(python3 "$HERE/demo_list_code.py")"
+drive testOpenSharedLink "TEST_RUNNER_DEMO_LINK=$LINK" &
+DRIVE=$!
+wait_for_alarm "the link page shows the list" 120 && shot "04a-link-page-in-safari"
+if wait_for_alarm "the link opened the app" 60; then
+    result "PASS: the link in Safari opened دوايا"
+    wait_for_alarm "list was added\|read the app" 25
+    sleep 1
+    shot "04b-link-opened-list-added"
+    grep -q "list was added" "$LOG" && result "PASS: دوايا says the list was added"
+else
+    result "FAIL: the link in Safari didn't open دوايا (see driver.log and the video)"
+fi
+wait $DRIVE
 kill -INT $REC
 wait $REC
 
