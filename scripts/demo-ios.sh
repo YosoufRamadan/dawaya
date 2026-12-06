@@ -66,15 +66,19 @@ else
 fi
 
 shot() { xcrun simctl io "$UDID" screenshot "$OUT/ios-$1.png" > /dev/null 2>&1; echo "screenshot: $1"; }
+# The app and the UI test write lines starting with "dawaya:" to the simulator's log.
+# (Read with "log show" each time: "log stream" into a file arrives in late chunks.)
 LOG="$OUT/ios-alarms-log.txt"
-xcrun simctl spawn "$UDID" log stream --style compact --predicate 'eventMessage CONTAINS "dawaya:"' > "$LOG" 2>&1 &
-LOGGER=$!
+START_TIME=$(date '+%Y-%m-%d %H:%M:%S')
+read_log() {
+    xcrun simctl spawn "$UDID" log show --style compact --start "$START_TIME" \
+        --predicate 'eventMessage CONTAINS "dawaya:"' > "$LOG.new" 2> /dev/null && mv "$LOG.new" "$LOG"
+}
 wait_for_alarm() {   # $1 text, $2 seconds
-    local waited=0
-    until grep -q -- "$1" "$LOG"; do
-        sleep 1
-        waited=$((waited + 1))
-        [ $waited -ge "$2" ] && return 1
+    local end=$(( $(date +%s) + $2 ))
+    until read_log; grep -q -- "$1" "$LOG"; do
+        [ "$(date +%s)" -ge $end ] && return 1
+        sleep 2
     done
 }
 
@@ -95,6 +99,7 @@ fi
 FIRST=$(date +%s)
 sleep 2
 shot "03-alarm-before-2"
+read_log
 grep -q "ميعاد فيتامين سي" "$LOG" && result "PASS: the 5-minutes-before alarm showed (فيتامين سي)"
 sleep 50   # the app marks مضاد حيوي taken 45 seconds after its alarm
 shot "04-today-after-taken"
@@ -109,6 +114,8 @@ sleep 2
 LINK="https://yosouframadan.github.io/dawaya/#$(python3 "$HERE/demo_list_code.py")"
 drive testOpenSharedLink "TEST_RUNNER_DEMO_LINK=$LINK" &
 DRIVE=$!
+( for i in $(seq -w 1 25); do shot "04-link-step-$i" > /dev/null; sleep 4; done ) &
+SHOTS=$!
 wait_for_alarm "the link page shows the list" 120 && shot "04a-link-page-in-safari"
 if wait_for_alarm "the link opened the app" 60; then
     result "PASS: the link in Safari opened دوايا"
@@ -120,6 +127,7 @@ else
     result "FAIL: the link in Safari didn't open دوايا (see driver.log and the video)"
 fi
 wait $DRIVE
+kill $SHOTS 2> /dev/null
 kill -INT $REC
 wait $REC
 
@@ -134,6 +142,7 @@ else
     result "FAIL: no 5-minutes-after alarm for فيتامين سي"
 fi
 sleep 20
+read_log
 if grep -q "أخدت مضاد حيوي" "$LOG"; then
     result "FAIL: the after alarm showed for مضاد حيوي even though it was taken"
 else
@@ -142,7 +151,7 @@ fi
 shot "06-end"
 kill -INT $REC
 wait $REC
-kill $LOGGER 2> /dev/null
+read_log
 
 echo
 cat "$OUT/results.txt"

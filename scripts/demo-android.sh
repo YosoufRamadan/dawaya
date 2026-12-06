@@ -65,6 +65,25 @@ for node in root.iter():
 EOF
 }
 
+# Start the app with the tour. Right after the emulator boots, Android sometimes closes an app
+# that is still starting (and reopens it without the tour), so check it's still the same process.
+start_tour() {
+    local attempt pid
+    for attempt in 1 2 3; do
+        adb shell am force-stop $PKG
+        adb shell am start -n $PKG/.MainActivity --es applicationArguments "--tour" > /dev/null
+        sleep 5
+        pid=$(adb shell pidof $PKG | tr -d '\r')
+        sleep 5
+        [ -n "$pid" ] && [ "$(adb shell pidof $PKG | tr -d '\r')" = "$pid" ] && return 0
+        echo "the app closed while starting (try $attempt)"
+    done
+    return 1
+}
+
+until [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; do sleep 2; done
+sleep 30   # let the emulator finish its first-boot work
+
 adb install -r -g "$APK" || { result "FAIL: install"; exit 1; }   # -g: notification permission
 adb shell dumpsys deviceidle whitelist +$PKG > /dev/null             # like "battery: no restrictions"
 adb shell settings put global heads_up_notifications_enabled 1
@@ -73,8 +92,7 @@ adb shell settings put global heads_up_notifications_enabled 1
 adb shell screenrecord --bit-rate 6000000 --time-limit 180 /sdcard/part1.mp4 &
 REC1=$!
 sleep 1
-adb shell am start -n $PKG/.MainActivity --es applicationArguments "--tour"
-sleep 4
+start_tour || result "FAIL: the app kept closing while starting"
 for i in $(seq 1 10); do shot "tour-$i"; sleep 2; done
 
 if wait_for_notification "ميعاد مضاد حيوي" 200; then

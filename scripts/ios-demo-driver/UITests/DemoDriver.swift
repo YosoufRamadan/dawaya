@@ -32,25 +32,31 @@ final class DemoDriver: XCTestCase {
         add.tap()
 
         // "Open in “دوايا”?" comes from Safari or from the system, depending on the iOS version.
-        let open = [safari.alerts.buttons["Open"], springboard.alerts.buttons["Open"],
-                    safari.buttons["Open"], springboard.buttons["Open"]]
+        let isOpen = NSPredicate(format: "label ==[c] 'Open' OR label ==[c] 'فتح'")
+        let open = [safari, springboard].map { $0.descendants(matching: .any).matching(isOpen).firstMatch }
         let deadline = Date().addingTimeInterval(20)
         var tapped = false
-        while !tapped && Date() < deadline {
+        while !tapped && Date() < deadline && dawaya.state != .runningForeground {
             if let button = open.first(where: { $0.exists }) {
                 sleep(1)
                 button.tap()
                 tapped = true
             } else {
-                usleep(300_000)
+                usleep(500_000)
             }
         }
-        XCTAssertTrue(tapped, "iPhone didn't ask to open دوايا")
-        XCTAssertTrue(dawaya.wait(for: .runningForeground, timeout: 20), "دوايا didn't open")
+        if !tapped && dawaya.state != .runningForeground {
+            // Show what is on screen instead, to see what iPhone did with the tap.
+            print("---- Safari ----\n\(safari.debugDescription)")
+            print("---- Springboard ----\n\(springboard.debugDescription)")
+        }
+        guard dawaya.wait(for: .runningForeground, timeout: 20) else {
+            XCTFail("دوايا didn't open")
+            return
+        }
         NSLog("dawaya: the link opened the app")
 
-        let added = dawaya.descendants(matching: .any)
-            .matching(NSPredicate(format: "label CONTAINS %@", "اتضاف")).firstMatch
+        let added = dawaya.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "اتضاف")).firstMatch
         if added.waitForExistence(timeout: 15) {
             NSLog("dawaya: the app says the list was added")
         } else {
