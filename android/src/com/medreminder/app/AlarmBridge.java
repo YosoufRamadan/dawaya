@@ -63,16 +63,29 @@ public final class AlarmBridge {
         start(c, Intent.createChooser(send, "شارك القايمة"));
     }
 
-    /** Text shared into the app ("Share -> دوايا"), returned once; empty if none. */
+    /**
+     * A list that came into the app, returned once; empty if none. Either text shared with
+     * "Share -> دوايا", or a list's link: "dawaya://import?l=..." from the link page, or the
+     * https link itself. The C++ side finds the list's code in whatever this returns.
+     */
     public static String takeIncomingText(Context c) {
         if (!(c instanceof Activity))
             return "";
         Intent intent = ((Activity) c).getIntent();
-        if (intent == null || !Intent.ACTION_SEND.equals(intent.getAction()))
+        if (intent == null)
             return "";
-        String text = intent.getStringExtra(Intent.EXTRA_TEXT);
+        String text = null;
+        if (Intent.ACTION_SEND.equals(intent.getAction())) {
+            text = intent.getStringExtra(Intent.EXTRA_TEXT);
+            intent.removeExtra(Intent.EXTRA_TEXT);
+        } else if (Intent.ACTION_VIEW.equals(intent.getAction()) && intent.getData() != null) {
+            Uri link = intent.getData();
+            text = "dawaya".equals(link.getScheme()) ? link.getQueryParameter("l") : link.toString();
+            intent.setData(null);
+        } else {
+            return "";
+        }
         intent.setAction(Intent.ACTION_MAIN); // handled: don't import it twice
-        intent.removeExtra(Intent.EXTRA_TEXT);
         return text == null ? "" : text;
     }
 

@@ -1,0 +1,122 @@
+#!/bin/bash
+# Records دوايا running on the iPhone simulator (used by .github/workflows/demo.yml):
+#   1. the app shows its screens by itself ("--tour"),
+#   2. the real "5 minutes before" alarm shows for two medicines,
+#   3. 45 seconds later مضاد حيوي is marked taken from today's list ("--take-in-app";
+#      a script can't press buttons on iPhone notifications),
+#   3b. a shared list's link opens the app, which adds the list by itself,
+#   4. 10 minutes later the "after" alarm must show only for فيتامين سي.
+# Saves screenshots, two videos, and results.txt (PASS/FAIL per check) in <output dir>.
+#
+# Usage: scripts/demo-ios.sh <MedReminder.app built for the simulator> <output dir>
+set -u
+APP=$1
+OUT=$2
+BUNDLE=com.medreminder.app
+mkdir -p "$OUT"
+
+result() { echo "$1" | tee -a "$OUT/results.txt"; }
+
+# Newest iOS (18 or later) iPhone simulator, preferring a "Pro" model.
+UDID=$(xcrun simctl list devices available -j | python3 -c '
+import json, re, sys
+best = None
+for runtime, devices in json.load(sys.stdin)["devices"].items():
+    m = re.search(r"iOS-(\d+)-(\d+)", runtime)
+    if not m or int(m[1]) < 18:
+        continue
+    for d in devices:
+        if not d["name"].startswith("iPhone"):
+            continue
+        key = (int(m[1]), int(m[2]), "Pro" in d["name"] and "Max" not in d["name"])
+        if best is None or key > best[0]:
+            best = (key, d["udid"], d["name"], runtime)
+if best:
+    print(best[1])
+    print(best[2], best[3], file=sys.stderr)
+')
+[ -n "$UDID" ] || { result "FAIL: no iPhone simulator with iOS 18 or later"; exit 1; }
+
+xcrun simctl boot "$UDID"
+xcrun simctl bootstatus "$UDID" -b > /dev/null
+xcrun simctl install "$UDID" "$APP" || { result "FAIL: install"; exit 1; }
+
+# Answer "Allow" to the notification question ahead of time.
+if brew tap wix/brew > /dev/null 2>&1 && brew install applesimutils > /dev/null 2>&1 &&
+   applesimutils --byId "$UDID" --bundle "$BUNDLE" --setPermissions notifications=YES; then
+    echo "notifications allowed"
+else
+    result "NOTE: could not allow notifications ahead of time; the system question may cover the app"
+fi
+
+shot() { xcrun simctl io "$UDID" screenshot "$OUT/ios-$1.png" > /dev/null 2>&1; echo "screenshot: $1"; }
+LOG="$OUT/ios-alarms-log.txt"
+xcrun simctl spawn "$UDID" log stream --style compact --predicate 'eventMessage CONTAINS "dawaya:"' > "$LOG" 2>&1 &
+LOGGER=$!
+wait_for_alarm() {   # $1 text, $2 seconds
+    local waited=0
+    until grep -q -- "$1" "$LOG"; do
+        sleep 1
+        waited=$((waited + 1))
+        [ $waited -ge "$2" ] && return 1
+    done
+}
+
+# Part 1: the tour and the first alarm.
+xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$OUT/ios-video-1-screens-and-alarm.mp4" > /dev/null 2>&1 &
+REC=$!
+sleep 2
+xcrun simctl launch "$UDID" "$BUNDLE" --tour --take-in-app
+sleep 3
+for i in $(seq -w 1 10); do shot "01-tour-$i"; sleep 2; done
+
+if wait_for_alarm "ميعاد مضاد حيوي" 200; then
+    shot "02-alarm-before"
+    result "PASS: the 5-minutes-before alarm showed (مضاد حيوي)"
+else
+    result "FAIL: no 5-minutes-before alarm within 200 seconds"
+fi
+FIRST=$(date +%s)
+sleep 2
+shot "03-alarm-before-2"
+grep -q "ميعاد فيتامين سي" "$LOG" && result "PASS: the 5-minutes-before alarm showed (فيتامين سي)"
+sleep 50   # the app marks مضاد حيوي taken 45 seconds after its alarm
+shot "04-today-after-taken"
+sleep 3
+kill -INT $REC
+wait $REC
+
+# Part 1b: a shared list's link opens the app, which adds the list by itself.
+xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$OUT/ios-video-2-shared-link.mp4" > /dev/null 2>&1 &
+REC=$!
+sleep 2
+xcrun simctl openurl "$UDID" "dawaya://import?l=$(python3 "$(dirname "$0")/demo_list_code.py")"
+sleep 6
+shot "04b-link-opened-list-added"
+kill -INT $REC
+wait $REC
+
+# Part 2: the "after" alarm, 10 minutes after the first one.
+sleep $(( FIRST + 570 - $(date +%s) > 0 ? FIRST + 570 - $(date +%s) : 0 ))
+xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$OUT/ios-video-3-after-alarm.mp4" > /dev/null 2>&1 &
+REC=$!
+if wait_for_alarm "أخدت فيتامين سي" 150; then
+    shot "05-alarm-after"
+    result "PASS: the 5-minutes-after alarm showed for فيتامين سي (not taken)"
+else
+    result "FAIL: no 5-minutes-after alarm for فيتامين سي"
+fi
+sleep 20
+if grep -q "أخدت مضاد حيوي" "$LOG"; then
+    result "FAIL: the after alarm showed for مضاد حيوي even though it was taken"
+else
+    result "PASS: no after alarm for مضاد حيوي (taken)"
+fi
+shot "06-end"
+kill -INT $REC
+wait $REC
+kill $LOGGER 2> /dev/null
+
+echo
+cat "$OUT/results.txt"
+! grep -q FAIL "$OUT/results.txt"

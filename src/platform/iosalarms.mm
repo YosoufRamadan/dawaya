@@ -115,7 +115,8 @@ UIViewController *topViewController()
          withCompletionHandler:(void (^)(UNNotificationPresentationOptions))completionHandler
 {
     Q_UNUSED(center)
-    Q_UNUSED(notification)
+    // Read by scripts/demo-ios.sh to check which alarms rang.
+    NSLog(@"dawaya: showing %@", notification.request.content.title);
     completionHandler(UNNotificationPresentationOptionBanner | UNNotificationPresentationOptionList
                       | UNNotificationPresentationOptionSound);
 }

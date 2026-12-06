@@ -1,0 +1,106 @@
+# Runs the app on an Android emulator and an iPhone simulator on GitHub's machines and records it:
+# the screens, the real "5 minutes before" alarm, marking a dose taken, and the "after" alarm
+# that must ring only for the dose that wasn't taken. Takes about 25 minutes.
+# Run it from the Actions tab ("Run workflow"), then download "android-demo" and "ios-demo"
+# (videos, screenshots, and results.txt with PASS/FAIL for every check).
+name: Demo on emulators
+
+on:
+  workflow_dispatch:
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      QT: ${{ github.workspace }}/../Qt/6.12.1
+      NDK_VERSION: 30.0.16248370
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Let the emulator use hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Install Qt 6.12.1 (Linux tools + Android x86_64), Ninja, NDK
+        run: |
+          sudo apt-get install -y ninja-build > /dev/null
+          python3 -m pip install py7zr
+          python3 scripts/fetch_qt.py https://download.qt.io/online/qtsdkrepository/linux_x64/desktop/qt6_6121/qt6_6121 \
+              qt.qt6.6121.linux_gcc_64 "$QT/gcc_64"
+          python3 scripts/fetch_qt.py https://download.qt.io/online/qtsdkrepository/all_os/android/qt6_6121/qt6_6121_x86_64 \
+              qt.qt6.6121.android_x86_64 "$QT/android_x86_64"
+          chmod -R u+x "$QT/gcc_64/bin" "$QT/gcc_64/libexec" "$QT/android_x86_64/bin" || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_VERSION" "platforms;android-37.0" "build-tools;37.0.0" > /dev/null
+
+      - name: Build the app for the emulator
+        run: |
+          export JAVA_HOME=$JAVA_HOME_17_X64
+          cmake -S . -B build/android-x86_64 -G Ninja -DCMAKE_BUILD_TYPE=Debug \
+              -DCMAKE_TOOLCHAIN_FILE="$QT/android_x86_64/lib/cmake/Qt6/qt.toolchain.cmake" \
+              -DQT_HOST_PATH="$QT/gcc_64" -DQT_HOST_PATH_CMAKE_DIR="$QT/gcc_64/lib/cmake" \
+              -DANDROID_SDK_ROOT="$ANDROID_HOME" -DANDROID_NDK_ROOT="$ANDROID_HOME/ndk/$NDK_VERSION"
+          cmake --build build/android-x86_64 --target apk
+          cp "$(find build/android-x86_64 -name '*.apk' | head -1)" build/dawaya-x86_64.apk
+
+      - name: Run on the Android emulator and record
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash scripts/demo-android.sh build/dawaya-x86_64.apk demo-output/android
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-demo
+          path: demo-output/android
+
+  ios:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    env:
+      QT: ${{ github.workspace }}/../Qt/6.12.1
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Use the newest Xcode
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
+          xcodebuild -version
+
+      - name: Install Qt 6.12.1 (Mac tools + iPhone simulator)
+        run: |
+          python3 -m pip install --break-system-packages py7zr || python3 -m pip install py7zr
+          REPO=https://download.qt.io/online/qtsdkrepository/mac_x64
+          python3 scripts/fetch_qt.py $REPO/desktop/qt6_6121/qt6_6121 qt.qt6.6121.clang_64 "$QT/macos"
+          python3 scripts/fetch_qt.py $REPO/ios/qt6_6121/qt6_6121_simulator_arm64 \
+              qt.qt6.6121.qtforios.simulator_arm64 "$QT/ios-simulator"
+          chmod -R u+x "$QT/macos/bin" "$QT/macos/libexec" "$QT/ios-simulator/bin" "$QT/ios-simulator/libexec" || true
+
+      - name: Build the app for the simulator
+        run: |
+          cmake -S . -B build/ios-sim -G Xcode \
+              -DCMAKE_TOOLCHAIN_FILE="$QT/ios-simulator/lib/cmake/Qt6/qt.toolchain.cmake" \
+              -DQT_HOST_PATH="$QT/macos" -DQT_HOST_PATH_CMAKE_DIR="$QT/macos/lib/cmake" \
+              -DCMAKE_OSX_SYSROOT=iphonesimulator -DCMAKE_OSX_ARCHITECTURES=arm64
+          xcodebuild -project build/ios-sim/MedReminder.xcodeproj -target MedReminder -configuration Release \
+              -sdk iphonesimulator ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO build
+          APP=$(find build/ios-sim -type d -name MedReminder.app -path '*iphonesimulator*' | head -1)
+          codesign --force --sign - "$APP"
+          echo "APP=$APP" >> "$GITHUB_ENV"
+
+      - name: Run on the iPhone simulator and record
+        run: bash scripts/demo-ios.sh "$APP" demo-output/ios
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-demo
+          path: demo-output/ios

@@ -7,6 +7,7 @@
 #include <QJsonObject>
 #include <QRegularExpression>
 #include <QStringList>
+#include <QUrl>
 
 namespace med {
 
@@ -76,8 +77,8 @@ QString makeShareText(const QList<Medication> &medications, const QDate &today)
 
     return QStringLiteral("قايمة أدوية من تطبيق «دوايا»:\n\n")
          + lines.join(u'\n')
-         + QStringLiteral("\n\nلو عندك تطبيق دوايا: انسخ الرسالة دي كلها، وافتح التطبيق ← أدويتي ← استيراد.\n")
-         + QLatin1String(kShareMarker) + QString::fromLatin1(code);
+         + QStringLiteral("\n\nاضغط على اللينك عشان تضيفها في دوايا بمواعيدها:\n")
+         + QLatin1String(kShareLinkBase) + u'#' + QLatin1String(kShareMarker) + QString::fromLatin1(code);
 }
 
 ShareImport parseShareText(const QString &text)
@@ -85,7 +86,9 @@ ShareImport parseShareText(const QString &text)
     ShareImport result;
     static const QRegularExpression codePattern(
         QRegularExpression::escape(QLatin1String(kShareMarker)) + QStringLiteral("\\s*([A-Za-z0-9+/=]+)"));
-    const QRegularExpressionMatch match = codePattern.match(text);
+    QRegularExpressionMatch match = codePattern.match(text);
+    if (!match.hasMatch()) // "DAWAYA1%3A..." when an app percent-encoded the link
+        match = codePattern.match(QUrl::fromPercentEncoding(text.toUtf8()));
     if (!match.hasMatch()) {
         result.error = QStringLiteral("مفيش كود قايمة في الرسالة دي. انسخ الرسالة كلها لحد آخرها.");
         return result;

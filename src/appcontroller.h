@@ -5,9 +5,11 @@
 #include "storage.h"
 
 #include <QDate>
+#include <QDateTime>
 #include <QObject>
 #include <QQmlEngine>
 #include <QTimer>
+#include <QUrl>
 #include <QVariantList>
 #include <QVariantMap>
 
@@ -89,6 +91,12 @@ public:
     Q_INVOKABLE QVariantMap readSharedList(const QString &text); // {error, items[]}
     Q_INVOKABLE int importSharedList(const QVariantList &indexes);
     Q_INVOKABLE QString takeIncomingShare();
+    // A list that came in through its link (or "Share -> دوايا"): add every medicine you
+    // don't already have, right away. {error, added[names], skipped[names]}
+    Q_INVOKABLE QVariantMap addSharedListNow(const QString &text);
+    Q_INVOKABLE void undoLastImport();
+    // iPhone: "dawaya://import?l=..." from the link page (registered in main.cpp).
+    Q_INVOKABLE void openUrl(const QUrl &url);
 
     // "آخر يوم: الخميس 11 ديسمبر" for a course of courseDays starting on startIso (empty = today).
     Q_INVOKABLE QString courseEndText(int courseDays, const QString &startIso) const;
@@ -111,7 +119,9 @@ public:
     Q_INVOKABLE void refresh();
 
     // Development helper: replaces the data with sample medicines around the current time.
-    void loadDemoData();
+    // With alarmsSoon ("--tour"), two more medicines are due 7 minutes from now, so their
+    // "before" alarm rings a minute or two after the app opens. Returns that dose time.
+    QDateTime loadDemoData(bool alarmsSoon = false);
 
 signals:
     void medicationsChanged();
@@ -123,6 +133,9 @@ signals:
 
 private:
     void persist();
+    void medicationsEdited(); // save, re-arm the alarms, refresh the screens
+    QString addShared(const med::SharedMedication &shared); // returns the new id
+    bool hasMedicationNamed(const QString &name) const;
     void reschedule();
     void rebuildToday();
     QVariantList doseItems(const QDate &date, const QDateTime &now) const;
@@ -139,4 +152,5 @@ private:
     int m_takenToday = 0;
     QList<med::SharedMedication> m_pendingImport;
     QString m_incomingShare;
+    QStringList m_lastImportIds; // for undoLastImport()
 };

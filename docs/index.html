@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<!--
+  The page behind a shared list's link: https://yosouframadan.github.io/dawaya/#DAWAYA1:<code>
+  (made by makeShareText in src/core/sharelist.cpp, served by GitHub Pages from docs/).
+  It shows the list and opens the app, which adds it ("dawaya://import?l=..."; Android uses an
+  intent:// address so it can fall back to this page when the app isn't installed).
+  The list sits after "#", which browsers never send to the server: it stays on the phone.
+-->
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#127A4A">
+<title>دوايا: قايمة أدوية</title>
+<style>
+  :root {
+    --green: #127A4A; --green-soft: #E3F1EA; --amber: #F2A20C;
+    --bg: #F4F7F5; --card: #FFFFFF; --ink: #17261E; --muted: #5B6B62; --line: #DCE5DF;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --green-soft: #18382A; --bg: #0F1713; --card: #18221D; --ink: #E8F0EB; --muted: #9DB0A5; --line: #2A3A31; }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 17px/1.6 system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
+  }
+  header { background: var(--green); color: #fff; padding: 18px 20px; display: flex; align-items: center; gap: 12px; }
+  header svg { width: 40px; height: 40px; flex: none; }
+  header h1 { margin: 0; font-size: 24px; }
+  main { max-width: 520px; margin: 0 auto; padding: 20px 16px 40px; }
+  h2 { font-size: 20px; margin: 4px 0 14px; }
+  .med { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; margin-bottom: 10px; }
+  .med b { font-size: 19px; }
+  .med .details { color: var(--muted); }
+  .med .when { margin-top: 4px; color: var(--green); font-weight: 600; }
+  @media (prefers-color-scheme: dark) { .med .when { color: #6FD3A2; } }
+  .button {
+    display: block; width: 100%; margin: 18px 0 10px; padding: 16px; border: 0; border-radius: 14px;
+    background: var(--green); color: #fff; font: inherit; font-size: 19px; font-weight: 700; text-align: center;
+    text-decoration: none; cursor: pointer;
+  }
+  .button.secondary { background: var(--green-soft); color: var(--ink); font-size: 17px; font-weight: 600; margin-top: 0; }
+  .note { color: var(--muted); font-size: 15px; }
+  .box { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; margin: 16px 0; }
+  .warn { border-color: var(--amber); }
+  [hidden] { display: none !important; }
+  a { color: var(--green); }
+</style>
+</head>
+<body>
+<header>
+  <svg viewBox="18 18 72 72" aria-hidden="true">
+    <rect x="18" y="18" width="72" height="72" rx="16" fill="#0E6A3F"/>
+    <g transform="rotate(-45 54 54)">
+      <path fill="#fff" d="M42,41 L54,41 L54,67 L42,67 A13,13 0 0 1 42,41 Z"/>
+      <path fill="#F2A20C" d="M54,41 L66,41 A13,13 0 0 1 66,67 L54,67 Z"/>
+    </g>
+  </svg>
+  <h1>دوايا</h1>
+</header>
+
+<main>
+  <section id="list" hidden>
+    <h2>قايمة أدوية اتبعتتلك</h2>
+    <div id="meds"></div>
+    <div id="missing" class="box warn" hidden>
+      شكله التطبيق مش متسطّب على الموبايل ده. سطّبه الأول، وبعدين ارجع اضغط على اللينك تاني.
+    </div>
+    <a id="open" class="button" href="#">ضيفها في دوايا</a>
+    <button id="copy" class="button secondary" type="button">انسخ القايمة</button>
+    <p class="note" id="copyNote">
+      لو التطبيق مفتحش: دوس «انسخ القايمة»، وافتح دوايا ← أدويتي ← استيراد.
+    </p>
+  </section>
+
+  <section id="broken" class="box warn" hidden>
+    <h2>اللينك ده ناقص</h2>
+    الغالب إن جزء من اللينك اتقطع وهو بيتبعت. اطلب من اللي بعتهولك يبعته تاني.
+  </section>
+
+  <section id="about" hidden>
+    <h2>منبه الدوا</h2>
+    <p>تسجّل فيه أدويتك ومواعيدها، ولكل جرعة منبه قبلها بـ5 دقايق، ومنبه بعدها بـ5 دقايق لو لسه مدوستش «أخدته».</p>
+  </section>
+
+  <p class="note">
+    معندكش دوايا؟ <a href="https://github.com/YosoufRamadan/dawaya#readme">اعرف تسطّبه إزاي</a>.<br>
+    القايمة مكتوبة جوه اللينك نفسه، ومش بتتبعت لأي سيرفر.
+  </p>
+</main>
+
+<script>
+"use strict";
+const MARKER = "DAWAYA1:";
+const PACKAGE = "com.medreminder.app";
+
+// Same wording as src/core/arabictext.cpp.
+const DAY_NAMES = ["الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"]; // Qt day 1..7
+const WEEK_ORDER = [6, 7, 1, 2, 3, 4, 5]; // the week starts on Saturday
+
+function time12(hhmm) {
+  const [h, m] = hhmm.split(":").map(Number);
+  return (h % 12 || 12) + ":" + String(m).padStart(2, "0") + " " + (h < 12 ? "ص" : "م");
+}
+function daysText(mask) {
+  mask &= 0x7F;
+  if (mask === 0x7F) return "كل يوم";
+  return WEEK_ORDER.filter(d => mask & (1 << (d - 1))).map(d => DAY_NAMES[d - 1]).join("، ");
+}
+function daysCount(n) {
+  if (n === 1) return "يوم واحد";
+  if (n === 2) return "يومين";
+  return n + (n <= 10 ? " أيام" : " يوم");
+}
+
+// The code: Base64 of Qt's qCompress (4-byte length, then a zlib stream) of the list's JSON.
+async function readList(code) {
+  const bytes = Uint8Array.from(atob(code), c => c.charCodeAt(0)).slice(4);
+  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate"));
+  const root = JSON.parse(await new Response(stream).text());
+  if (root.v !== 1 || !Array.isArray(root.m) || root.m.length === 0) throw new Error("bad list");
+  return root.m;
+}
+
+function card(m) {
+  const div = document.createElement("div");
+  div.className = "med";
+  const name = document.createElement("b");
+  name.textContent = m.n;
+  div.append(name);
+  const details = [m.d, m.o].filter(Boolean).join("، ");
+  if (details) {
+    const line = document.createElement("div");
+    line.className = "details";
+    line.textContent = details;
+    div.append(line);
+  }
+  const when = document.createElement("div");
+  when.className = "when";
+  let text = (m.t || []).map(time12).join(" و ") + "، " + daysText(m.w ?? 0x7F);
+  if (m.c > 0) text += "، لمدة " + daysCount(m.c);
+  when.textContent = text;
+  div.append(when);
+  return div;
+}
+
+async function main() {
+  const hash = decodeURIComponent(location.hash.slice(1));
+  const at = hash.indexOf(MARKER);
+  if (at < 0) {
+    document.getElementById("about").hidden = false;
+    return;
+  }
+  const code = (hash.slice(at + MARKER.length).match(/^[A-Za-z0-9+/=]+/) || [""])[0];
+  let meds;
+  try {
+    meds = await readList(code);
+  } catch (e) {
+    document.getElementById("broken").hidden = false;
+    return;
+  }
+
+  document.getElementById("meds").append(...meds.map(card));
+  document.getElementById("list").hidden = false;
+
+  const payload = encodeURIComponent(MARKER + code);
+  const android = /Android/i.test(navigator.userAgent);
+  const cameBack = new URLSearchParams(location.search).has("missing");
+  let target = "dawaya://import?l=" + payload;
+  if (android) {
+    // If دوايا isn't installed, Chrome comes back here with "?missing".
+    const back = location.origin + location.pathname + "?missing#" + MARKER + code;
+    target = "intent://import?l=" + payload + "#Intent;scheme=dawaya;package=" + PACKAGE
+           + ";S.browser_fallback_url=" + encodeURIComponent(back) + ";end";
+  }
+  const open = document.getElementById("open");
+  open.href = target;
+  document.getElementById("missing").hidden = !cameBack;
+
+  document.getElementById("copy").addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(MARKER + code);
+      document.getElementById("copyNote").textContent = "اتنسخت. افتح دوايا ← أدويتي ← استيراد.";
+    } catch (e) {
+      document.getElementById("copyNote").textContent = "مقدرتش أنسخ. انسخ اللينك كله من الرسالة، وافتح دوايا ← أدويتي ← استيراد.";
+    }
+  });
+
+  // Android: open the app right away (iPhone asks first, and shows an error if it isn't installed).
+  if (android && !cameBack)
+    setTimeout(() => { location.href = target; }, 400);
+}
+
+main();
+</script>
+</body>
+</html>

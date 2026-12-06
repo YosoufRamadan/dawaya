@@ -49,6 +49,21 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>
+            <!-- A shared list's link: the link page opens "dawaya://import?l=..." -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="dawaya" android:host="import" />
+            </intent-filter>
+            <!-- ...or the link itself: Android 11 and older offer دوايا for it right away.
+                 (Android 12+ opens it in the browser unless the site is verified for the app.) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="yosouframadan.github.io" android:pathPrefix="/dawaya" />
+            </intent-filter>
 
             <meta-data
                 android:name="android.app.lib_name"

@@ -47,6 +47,20 @@ ApplicationWindow {
         stack.push(importComponent, { initialText: text ? text : "" })
     }
 
+    // A list that came in through its link (or "Share -> دوايا"): add it right away.
+    // If it's broken, the import page explains what's wrong.
+    function addSharedList(text) {
+        const result = App.addSharedListNow(text)
+        if (result.error.length > 0) {
+            openImport(text)
+            return
+        }
+        while (stack.depth > 1)
+            stack.pop(null, StackView.Immediate)
+        showTab(2)
+        listAddedDialog.show(result.added, result.skipped)
+    }
+
     function toast(message) {
         errorBar.text = message
         errorBar.open()
@@ -59,6 +73,9 @@ ApplicationWindow {
     }
     function closeShareForShots() {
         shareDialog.close()
+    }
+    function closeDialogsForShots() {
+        listAddedDialog.close()
     }
 
     function closeEditor() {
@@ -134,7 +151,7 @@ ApplicationWindow {
     Component.onCompleted: {
         const shared = App.takeIncomingShare()
         if (shared.length > 0)
-            openImport(shared)
+            addSharedList(shared)
     }
 
     Component {
@@ -156,6 +173,10 @@ ApplicationWindow {
         id: alarmDialog
     }
 
+    ListAddedDialog {
+        id: listAddedDialog
+    }
+
     Connections {
         target: App
         function onAlarmRaised(title, body, doseKey) {
@@ -167,7 +188,7 @@ ApplicationWindow {
         function onSharedListReceived() {
             const shared = App.takeIncomingShare()
             if (shared.length > 0)
-                window.openImport(shared)
+                window.addSharedList(shared)
         }
     }
 

@@ -6,6 +6,7 @@
 
 #include <QTemporaryDir>
 #include <QTest>
+#include <QUrl>
 
 using namespace med;
 
@@ -292,6 +293,26 @@ private slots:
         const QString text = makeShareText({makeMed(QStringLiteral("a"), {QTime(8, 0)})}, QDate(2026, 12, 5));
         QString cut = text.left(text.size() - 6); // last characters lost
         QVERIFY(!parseShareText(cut).error.isEmpty());
+    }
+
+    void shareLink()
+    {
+        const QString text = makeShareText({makeMed(QStringLiteral("a"), {QTime(8, 0)})}, QDate(2026, 12, 5));
+        // The message ends with one clickable link that holds the whole list.
+        const QString link = text.section(u'\n', -1);
+        const QString prefix = QLatin1String(kShareLinkBase) + u'#' + QLatin1String(kShareMarker);
+        QVERIFY2(link.startsWith(prefix), qPrintable(link));
+        QVERIFY(!link.contains(QLatin1Char(' ')));
+
+        // The link alone (Android hands the app just the address)...
+        QCOMPARE(parseShareText(link).medications.size(), 1);
+        // ...or the page's "open in دوايا" address, percent-encoded.
+        const QString code = link.mid(link.indexOf(u'#') + 1);
+        const QString appUrl = QStringLiteral("dawaya://import?l=") + QString::fromLatin1(QUrl::toPercentEncoding(code));
+        QVERIFY(appUrl.contains(QStringLiteral("%3A")));
+        const ShareImport in = parseShareText(appUrl);
+        QVERIFY2(in.error.isEmpty(), qPrintable(in.error));
+        QCOMPARE(in.medications.first().medication.name, QStringLiteral("بنادول"));
     }
 
     void doseStatus()

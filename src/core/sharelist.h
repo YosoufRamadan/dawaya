@@ -11,6 +11,11 @@ namespace med {
 // Marks the code inside a shared message. Change the number if the format ever changes.
 inline constexpr char kShareMarker[] = "DAWAYA1:";
 
+// The shared message ends with a link: this page + "#" + marker + code (docs/index.html,
+// served by GitHub Pages). The page shows the list and opens the app, which adds it.
+// The part after "#" never leaves the phone: browsers don't send it to the server.
+inline constexpr char kShareLinkBase[] = "https://yosouframadan.github.io/dawaya/";
+
 // One medicine as it travels in a shared list: the schedule, without the personal pill count.
 struct SharedMedication
 {
@@ -19,7 +24,7 @@ struct SharedMedication
 };
 
 // A message people can send on WhatsApp and the like: a readable list for anyone,
-// followed by a code the app reads back (see parseShareText).
+// followed by a link that carries the list in code (see parseShareText).
 QString makeShareText(const QList<Medication> &medications, const QDate &today);
 
 struct ShareImport
@@ -28,7 +33,8 @@ struct ShareImport
     QString error; // empty when it worked
 };
 
-// Finds the code anywhere in the text (chat names and dates around it are fine).
+// Finds the code anywhere in the text (chat names and dates around it are fine), also inside
+// the link or a "dawaya://import?l=..." address, percent-encoded or not.
 ShareImport parseShareText(const QString &text);
 
 } // namespace med

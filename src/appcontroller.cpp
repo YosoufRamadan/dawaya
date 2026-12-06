@@ -332,7 +332,9 @@ QString AppController::clipboardText() const
 
 bool AppController::looksLikeSharedList(const QString &text) const
 {
-    return text.contains(QLatin1String(kShareMarker));
+    // "DAWAYA1%3A" when the link page passes it on inside an address.
+    return text.contains(QLatin1String(kShareMarker))
+        || text.contains(QStringLiteral("DAWAYA1%3A"), Qt::CaseInsensitive);
 }
 
 QVariantMap AppController::readSharedList(const QString &text)
@@ -350,9 +352,7 @@ QVariantMap AppController::readSharedList(const QString &text)
         if (shared.courseDays > 0)
             when += QStringLiteral("، لمدة ") + ar::daysCount(shared.courseDays);
 
-        bool exists = false;
-        for (const Medication &mine : m_storage.medications)
-            exists = exists || (!mine.deleted && mine.name.compare(m.name, Qt::CaseInsensitive) == 0);
+        const bool exists = hasMedicationNamed(m.name);
 
         items.append(QVariantMap{
             {QStringLiteral("name"), m.name},
@@ -364,33 +364,92 @@ QVariantMap AppController::readSharedList(const QString &text)
     return {{QStringLiteral("error"), parsed.error}, {QStringLiteral("items"), items}};
 }
 
-int AppController::importSharedList(const QVariantList &indexes)
+QString AppController::addShared(const SharedMedication &shared)
 {
     const QDate today = QDate::currentDate();
+    Medication m = shared.medication;
+    m.id = QUuid::createUuid().toString(QUuid::WithoutBraces).left(8);
+    m.stock = -1;
+    m.active = true;
+    m.endDate = shared.courseDays > 0 ? today.addDays(shared.courseDays - 1) : QDate();
+    m.history.clear();
+    m.recordSchedule(today);
+    m_storage.medications.append(m);
+    return m.id;
+}
+
+bool AppController::hasMedicationNamed(const QString &name) const
+{
+    for (const Medication &mine : m_storage.medications) {
+        if (!mine.deleted && mine.name.compare(name, Qt::CaseInsensitive) == 0)
+            return true;
+    }
+    return false;
+}
+
+void AppController::medicationsEdited()
+{
+    persist();
+    reschedule();
+    emit medicationsChanged();
+    rebuildToday();
+}
+
+int AppController::importSharedList(const QVariantList &indexes)
+{
     int added = 0;
+    m_lastImportIds.clear();
     for (const QVariant &v : indexes) {
         const int i = v.toInt();
         if (i < 0 || i >= m_pendingImport.size())
             continue;
-        Medication m = m_pendingImport.at(i).medication;
-        const int courseDays = m_pendingImport.at(i).courseDays;
-        m.id = QUuid::createUuid().toString(QUuid::WithoutBraces).left(8);
-        m.stock = -1;
-        m.active = true;
-        m.endDate = courseDays > 0 ? today.addDays(courseDays - 1) : QDate();
-        m.history.clear();
-        m.recordSchedule(today);
-        m_storage.medications.append(m);
+        m_lastImportIds.append(addShared(m_pendingImport.at(i)));
         ++added;
     }
     m_pendingImport.clear();
-    if (added > 0) {
-        persist();
-        reschedule();
-        emit medicationsChanged();
-        rebuildToday();
-    }
+    if (added > 0)
+        medicationsEdited();
     return added;
+}
+
+QVariantMap AppController::addSharedListNow(const QString &text)
+{
+    const ShareImport parsed = parseShareText(text);
+    QStringList added;
+    QStringList skipped;
+    m_lastImportIds.clear();
+    for (const SharedMedication &shared : parsed.medications) {
+        // Tapping the same link twice must not add everything twice.
+        if (hasMedicationNamed(shared.medication.name)) {
+            skipped.append(shared.medication.name);
+            continue;
+        }
+        m_lastImportIds.append(addShared(shared));
+        added.append(shared.medication.name);
+    }
+    if (!added.isEmpty())
+        medicationsEdited();
+    return {{QStringLiteral("error"), parsed.error},
+            {QStringLiteral("added"), added},
+            {QStringLiteral("skipped"), skipped}};
+}
+
+void AppController::undoLastImport()
+{
+    const QStringList ids = std::exchange(m_lastImportIds, {});
+    if (ids.isEmpty())
+        return;
+    m_storage.medications.removeIf([&](const Medication &m) { return ids.contains(m.id); });
+    medicationsEdited();
+}
+
+void AppController::openUrl(const QUrl &url)
+{
+    const QString text = url.toString(QUrl::FullyEncoded);
+    if (!looksLikeSharedList(text))
+        return;
+    m_incomingShare = text;
+    emit sharedListReceived();
 }
 
 QString AppController::takeIncomingShare()
@@ -598,7 +657,7 @@ void AppController::rebuildToday()
     emit todayChanged();
 }
 
-void AppController::loadDemoData()
+QDateTime AppController::loadDemoData(bool alarmsSoon)
 {
     const QTime now = QTime::currentTime();
     const QDate today = QDate::currentDate();
@@ -654,8 +713,32 @@ void AppController::loadDemoData()
     m_storage.medications[1].stock = 40;
     m_storage.medications[1].endDate = today.addDays(9);
 
+    // "--tour": two medicines due 7 minutes from now. Their "before" alarm (5 minutes early)
+    // rings 1-2 minutes after the app opens, and their "after" alarm 10 minutes later,
+    // unless the dose was marked taken.
+    QDateTime soon;
+    if (alarmsSoon) {
+        soon = QDateTime(today, QTime(now.hour(), now.minute())).addSecs(7 * 60);
+        Medication antibiotic;
+        antibiotic.id = QStringLiteral("tour1");
+        antibiotic.name = QStringLiteral("مضاد حيوي");
+        antibiotic.dosage = QStringLiteral("كبسولة");
+        antibiotic.notes = QStringLiteral("بعد الأكل");
+        Medication vitaminC;
+        vitaminC.id = QStringLiteral("tour2");
+        vitaminC.name = QStringLiteral("فيتامين سي");
+        vitaminC.dosage = QStringLiteral("قرص فوار");
+        for (Medication m : {antibiotic, vitaminC}) {
+            m.times = {soon.time()};
+            m.normalize();
+            m.recordSchedule(today);
+            m_storage.medications.append(m);
+        }
+    }
+
     persist();
     reschedule();
     emit medicationsChanged();
     rebuildToday();
+    return soon;
 }
